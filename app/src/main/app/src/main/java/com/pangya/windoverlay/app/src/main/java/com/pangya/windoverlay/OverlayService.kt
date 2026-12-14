@@ -22,6 +22,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.Locale
@@ -34,12 +35,16 @@ class OverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var rootLayout: LinearLayout? = null
     private var bodyLayout: LinearLayout? = null
+    private var numpadLayout: LinearLayout? = null
     private var compassView: CompassView? = null
     private var angleText: TextView? = null
+    private var numpadDisplay: TextView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
 
     private var currentAngle: Double = 0.0
     private var isCollapsed = false
+    private var isNumpadOpen = false
+    private var numpadBuffer = ""
 
     private val sizeModes = listOf("S", "M", "L", "วงลม")
     private var sizeIndex = 0
@@ -68,6 +73,7 @@ class OverlayService : Service() {
             }
             rootLayout = container
 
+            // แถบด้านบน: ลาก / - / + / ไซซ์ / ย่อ / ปิด
             val topBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -96,6 +102,7 @@ class OverlayService : Service() {
             topBar.addView(btnCollapse)
             topBar.addView(btnClose)
 
+            // เนื้อหาหลัก
             val body = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -111,20 +118,34 @@ class OverlayService : Service() {
             }
             compassView = compass
 
+            // ตัวเลของศา (สีขาวล้วน กดเพื่อเปิดแป้นพิมพ์ตัวเลขแก้ไขเองได้)
             val tvAngle = TextView(this).apply {
-                text = "0.00°"
-                setTextColor(Color.rgb(125, 211, 252))
-                setShadowLayer(4f, 0f, 0f, Color.BLACK)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                setPadding(0, dp(2), 0, dp(3))
+                text = "0.00° ✎"
+                setTextColor(Color.WHITE)
+                setShadowLayer(5f, 0f, 0f, Color.BLACK)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(140, 15, 23, 42))
+                    cornerRadius = dp(6).toFloat()
+                    setStroke(dp(1), Color.argb(160, 255, 255, 255))
+                }
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+                setOnClickListener {
+                    toggleNumpad()
+                }
             }
             angleText = tvAngle
+
+            // แผงแป้นพิมพ์ตัวเลขในตัว (Numpad) สำหรับพิมพ์ตัวเลของศาเอง
+            val numpad = buildNumpadView()
+            numpadLayout = numpad
 
             val btnFlip180 = createStepButton("⇄ 180°", Color.argb(190, 30, 41, 59)).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     dp(24)
                 ).apply {
+                    topMargin = dp(3)
                     bottomMargin = dp(3)
                 }
                 setOnClickListener { setAngle(currentAngle + 180.0) }
@@ -154,6 +175,7 @@ class OverlayService : Service() {
 
             body.addView(compass)
             body.addView(tvAngle)
+            body.addView(numpad)
             body.addView(btnFlip180)
             body.addView(row1)
             body.addView(row2)
@@ -220,22 +242,14 @@ class OverlayService : Service() {
                 customCompassDp = (customCompassDp - 8).coerceIn(64, 240)
                 applyCustomCompassDp(customCompassDp)
                 btnSize.text = "ไซซ์: ${customCompassDp}dp"
-                val lp = layoutParams ?: return@setOnClickListener
-                try {
-                    windowManager?.updateViewLayout(container, lp)
-                } catch (_: Throwable) {
-                }
+                refreshWindowLayout()
             }
 
             btnGrow.setOnClickListener {
                 customCompassDp = (customCompassDp + 8).coerceIn(64, 240)
                 applyCustomCompassDp(customCompassDp)
                 btnSize.text = "ไซซ์: ${customCompassDp}dp"
-                val lp = layoutParams ?: return@setOnClickListener
-                try {
-                    windowManager?.updateViewLayout(container, lp)
-                } catch (_: Throwable) {
-                }
+                refreshWindowLayout()
             }
 
             btnSize.setOnClickListener {
@@ -243,22 +257,14 @@ class OverlayService : Service() {
                 val modeName = sizeModes[sizeIndex]
                 btnSize.text = "ไซซ์: $modeName"
                 applySizeMode(sizeIndex, updatePositionForWindCircle = (modeName == "วงลม"))
-                val lp = layoutParams ?: return@setOnClickListener
-                try {
-                    windowManager?.updateViewLayout(container, lp)
-                } catch (_: Throwable) {
-                }
+                refreshWindowLayout()
             }
 
             btnCollapse.setOnClickListener {
-                val lp = layoutParams ?: return@setOnClickListener
                 isCollapsed = !isCollapsed
                 body.visibility = if (isCollapsed) View.GONE else View.VISIBLE
                 btnCollapse.text = if (isCollapsed) "ขยาย" else "ย่อ"
-                try {
-                    windowManager?.updateViewLayout(container, lp)
-                } catch (_: Throwable) {
-                }
+                refreshWindowLayout()
             }
 
             btnClose.setOnClickListener {
@@ -268,6 +274,159 @@ class OverlayService : Service() {
             wm.addView(container, params)
         } catch (_: Throwable) {
             stopSelf()
+        }
+    }
+
+    private fun buildNumpadView(): LinearLayout {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                setColor(Color.argb(230, 15, 23, 42))
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.WHITE)
+            }
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(3)
+            }
+        }
+
+        val display = TextView(this).apply {
+            text = "0.00"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.END
+            background = GradientDrawable().apply {
+                setColor(Color.argb(200, 30, 41, 59))
+                cornerRadius = dp(4).toFloat()
+            }
+            setPadding(dp(6), dp(2), dp(6), dp(2))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = dp(3)
+            }
+        }
+        numpadDisplay = display
+        panel.addView(display)
+
+        val grid = GridLayout(this).apply {
+            columnCount = 3
+            rowCount = 5
+        }
+
+        val keys = listOf(
+            "7", "8", "9",
+            "4", "5", "6",
+            "1", "2", "3",
+            ".", "0", "⌫",
+            "ล้าง", "ยกเลิก", "ตกลง"
+        )
+
+        keys.forEach { key ->
+            val bgColor = when (key) {
+                "ตกลง" -> Color.rgb(22, 163, 74)
+                "ยกเลิก" -> Color.rgb(185, 28, 28)
+                "ล้าง", "⌫" -> Color.rgb(71, 85, 105)
+                else -> Color.rgb(30, 41, 59)
+            }
+            val btn = Button(this).apply {
+                text = key
+                maxLines = 1
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+                background = GradientDrawable().apply {
+                    setColor(bgColor)
+                    cornerRadius = dp(4).toFloat()
+                }
+                setPadding(dp(2), dp(1), dp(2), dp(1))
+                minimumWidth = 0
+                minWidth = 0
+                minimumHeight = dp(24)
+                minHeight = dp(24)
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = dp(36)
+                    height = dp(24)
+                    setMargins(dp(1), dp(1), dp(1), dp(1))
+                }
+                setOnClickListener {
+                    handleNumpadKey(key)
+                }
+            }
+            grid.addView(btn)
+        }
+
+        panel.addView(grid)
+        return panel
+    }
+
+    private fun toggleNumpad() {
+        isNumpadOpen = !isNumpadOpen
+        if (isNumpadOpen) {
+            numpadBuffer = String.format(Locale.US, "%.2f", currentAngle)
+            numpadDisplay?.text = numpadBuffer
+            numpadLayout?.visibility = View.VISIBLE
+        } else {
+            numpadLayout?.visibility = View.GONE
+        }
+        refreshWindowLayout()
+    }
+
+    private fun handleNumpadKey(key: String) {
+        when (key) {
+            "ยกเลิก" -> {
+                isNumpadOpen = false
+                numpadLayout?.visibility = View.GONE
+                refreshWindowLayout()
+            }
+            "ตกลง" -> {
+                val parsed = numpadBuffer.toDoubleOrNull()
+                if (parsed != null) {
+                    setAngle(parsed)
+                }
+                isNumpadOpen = false
+                numpadLayout?.visibility = View.GONE
+                refreshWindowLayout()
+            }
+            "ล้าง" -> {
+                numpadBuffer = ""
+                numpadDisplay?.text = "0"
+            }
+            "⌫" -> {
+                if (numpadBuffer.isNotEmpty()) {
+                    numpadBuffer = numpadBuffer.dropLast(1)
+                }
+                numpadDisplay?.text = if (numpadBuffer.isEmpty()) "0" else numpadBuffer
+            }
+            "." -> {
+                if (!numpadBuffer.contains(".")) {
+                    numpadBuffer = if (numpadBuffer.isEmpty()) "0." else "$numpadBuffer."
+                    numpadDisplay?.text = numpadBuffer
+                }
+            }
+            else -> {
+                if (numpadBuffer == "0") {
+                    numpadBuffer = key
+                } else if (numpadBuffer.length < 7) {
+                    numpadBuffer += key
+                }
+                numpadDisplay?.text = numpadBuffer
+            }
+        }
+    }
+
+    private fun refreshWindowLayout() {
+        val container = rootLayout ?: return
+        val lp = layoutParams ?: return
+        try {
+            windowManager?.updateViewLayout(container, lp)
+        } catch (_: Throwable) {
         }
     }
 
@@ -306,8 +465,8 @@ class OverlayService : Service() {
         }
 
         val textSp = when {
-            sizeDp <= 88 -> 12f
-            sizeDp <= 130 -> 13.5f
+            sizeDp <= 88 -> 12.5f
+            sizeDp <= 130 -> 14f
             else -> 16.5f
         }
         angleText?.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
@@ -317,7 +476,7 @@ class OverlayService : Service() {
     private fun setAngle(rawAngle: Double) {
         val normalized = ((rawAngle % 360.0) + 360.0) % 360.0
         currentAngle = normalized
-        angleText?.text = String.format(Locale.US, "%.2f°", currentAngle)
+        angleText?.text = String.format(Locale.US, "%.2f° ✎", currentAngle)
         compassView?.angleDeg = currentAngle
         compassView?.invalidate()
     }
@@ -354,7 +513,7 @@ class OverlayService : Service() {
             background = GradientDrawable().apply {
                 setColor(bgColor)
                 cornerRadius = dp(5).toFloat()
-                setStroke(dp(1), Color.argb(130, 148, 163, 184))
+                setStroke(dp(1), Color.argb(150, 255, 255, 255))
             }
             setPadding(dp(3), dp(1), dp(3), dp(1))
             minimumWidth = 0
@@ -428,8 +587,10 @@ class OverlayService : Service() {
         }
         rootLayout = null
         bodyLayout = null
+        numpadLayout = null
         compassView = null
         angleText = null
+        numpadDisplay = null
         layoutParams = null
     }
 
@@ -444,10 +605,19 @@ class OverlayService : Service() {
             setShadowLayer(4f, 0f, 0f, Color.BLACK)
         }
 
+        // ขยายเส้นกากบาทตรงกลางให้หนาและชัดขึ้นพร้อมเงาขอบดำ
         private val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(160, 226, 232, 240)
+            color = Color.argb(230, 255, 255, 255)
             style = Paint.Style.STROKE
-            strokeWidth = 1.5f
+            strokeWidth = 3.2f
+            setShadowLayer(4f, 0f, 0f, Color.BLACK)
+        }
+
+        // จุดศูนย์กลางระหว่างเส้นกากบาท
+        private val centerDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+            setShadowLayer(4f, 0f, 0f, Color.BLACK)
         }
 
         private val pointerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -472,6 +642,7 @@ class OverlayService : Service() {
             canvas.drawCircle(cx, cy, r, circlePaint)
             canvas.drawLine(cx - r, cy, cx + r, cy, crossPaint)
             canvas.drawLine(cx, cy - r, cx, cy + r, crossPaint)
+            canvas.drawCircle(cx, cy, 4.5f, centerDotPaint)
 
             val rad = Math.toRadians(angleDeg - 90.0)
             val endX = cx + (cos(rad) * r).toFloat()
