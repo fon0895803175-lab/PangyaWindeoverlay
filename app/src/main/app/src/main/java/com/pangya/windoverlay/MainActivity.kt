@@ -28,7 +28,11 @@ class MainActivity : AppCompatActivity() {
         val btnStop = Button(this).apply {
             text = "ปิดหน้าต่างลอย (Stop Overlay)"
             setOnClickListener {
-                stopService(Intent(this@MainActivity, OverlayService::class.java))
+                try {
+                    stopService(Intent(this@MainActivity, OverlayService::class.java))
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "ปิดไม่สำเร็จ: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
             }
         }
 
@@ -38,21 +42,29 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkOverlayPermissionAndStart() {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "กรุณาเปิดสิทธิ์ 'ปรากฏด้านบน' (Display over other apps)", Toast.LENGTH_LONG).show()
-            val intent = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
-            startActivity(intent)
-        } else {
-            val serviceIntent = Intent(this, OverlayService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(serviceIntent)
+        try {
+            if (!Settings.canDrawOverlays(this)) {
+                Toast.makeText(
+                    this,
+                    "กรุณาเปิดสิทธิ์ 'ปรากฏด้านบน' (Display over other apps)",
+                    Toast.LENGTH_LONG
+                ).show()
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+                startActivity(intent)
             } else {
-                startService(serviceIntent)
+                val serviceIntent = Intent(this, OverlayService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(serviceIntent)
+                } else {
+                    startService(serviceIntent)
+                }
+                moveTaskToBack(true)
             }
-            moveTaskToBack(true)
+        } catch (e: Exception) {
+            Toast.makeText(this, "เกิดข้อผิดพลาด: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 }
