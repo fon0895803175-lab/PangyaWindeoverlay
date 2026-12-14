@@ -1,0 +1,58 @@
+package com.pangya.windoverlay
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+
+class MainActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 80, 48, 48)
+        }
+
+        val btnStart = Button(this).apply {
+            text = "เปิดวงกลมวัดองศาลอยทับหน้าจอ (Start Overlay)"
+            setOnClickListener { checkOverlayPermissionAndStart() }
+        }
+
+        val btnStop = Button(this).apply {
+            text = "ปิดหน้าต่างลอย (Stop Overlay)"
+            setOnClickListener {
+                stopService(Intent(this@MainActivity, OverlayService::class.java))
+            }
+        }
+
+        layout.addView(btnStart)
+        layout.addView(btnStop)
+        setContentView(layout)
+    }
+
+    private fun checkOverlayPermissionAndStart() {
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "กรุณาเปิดสิทธิ์ 'ปรากฏด้านบน' (Display over other apps)", Toast.LENGTH_LONG).show()
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+        } else {
+            val serviceIntent = Intent(this, OverlayService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+            moveTaskToBack(true)
+        }
+    }
+}
