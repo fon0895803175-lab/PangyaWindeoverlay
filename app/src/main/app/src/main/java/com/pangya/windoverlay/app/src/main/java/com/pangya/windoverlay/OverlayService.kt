@@ -57,8 +57,8 @@ class OverlayService : Service() {
             val longSide = maxOf(dm.widthPixels, dm.heightPixels)
             val shortSide = minOf(dm.widthPixels, dm.heightPixels)
 
-            expandedWidth = (longSide * 0.36f).toInt().coerceIn(dp(260), dp(420))
-            expandedHeight = (shortSide * 0.78f).toInt().coerceIn(dp(240), dp(520))
+            expandedWidth = (longSide * 0.42f).toInt().coerceIn(dp(280), dp(460))
+            expandedHeight = (shortSide * 0.82f).toInt().coerceIn(dp(260), dp(540))
 
             val container = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -66,7 +66,6 @@ class OverlayService : Service() {
             }
             rootLayout = container
 
-            // แถบควบคุมด้านบน (ลากย้าย / พิมพ์ตัวเลข / ย่อ / ปิด)
             val topBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -114,9 +113,19 @@ class OverlayService : Service() {
                             view?.evaluateJavascript(
                                 """
                                 try {
-                                    if (typeof toggleOverlayMode === 'function') {
-                                        if (typeof isOverlayMode === 'undefined' || !isOverlayMode) {
-                                            toggleOverlayMode();
+                                    var els = document.querySelectorAll('button, [role="button"], a, div');
+                                    for (var i = 0; i < els.length; i++) {
+                                        var txt = (els[i].innerText || els[i].textContent || '').trim();
+                                        if (txt.indexOf('โหมดหน้าต่างลอย') !== -1 || txt.indexOf('Overlay') !== -1) {
+                                            els[i].style.pointerEvents = 'auto';
+                                            els[i].style.touchAction = 'manipulation';
+                                            els[i].addEventListener('touchend', function(ev) {
+                                                try {
+                                                    if (typeof toggleOverlayMode === 'function') {
+                                                        toggleOverlayMode();
+                                                    }
+                                                } catch (e) {}
+                                            }, { passive: true });
                                         }
                                     }
                                 } catch (e) {}
@@ -130,7 +139,7 @@ class OverlayService : Service() {
 
                 setOnTouchListener { v, event ->
                     if (event.action == MotionEvent.ACTION_DOWN) {
-                        v.requestFocusFromTouch()
+                        v.requestFocus()
                     }
                     false
                 }
@@ -175,7 +184,6 @@ class OverlayService : Service() {
             }
             layoutParams = params
 
-            // ลากย้ายหน้าต่างจากแถบด้านบน
             var initialX = 0
             var initialY = 0
             var initialTouchX = 0f
@@ -192,7 +200,6 @@ class OverlayService : Service() {
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
-                        // Gravity.END ทำให้แกน X นับจากขอบขวาเข้าหาซ้าย
                         val dx = (initialTouchX - event.rawX).toInt()
                         val dy = (event.rawY - initialTouchY).toInt()
                         lp.x = (initialX + dx).coerceAtLeast(0)
@@ -207,7 +214,6 @@ class OverlayService : Service() {
                 }
             }
 
-            // สลับโหมดเปิด-ปิดคีย์บอร์ดสำหรับกรอกตัวเลข
             btnKeyboard.setOnClickListener {
                 val lp = layoutParams ?: return@setOnClickListener
                 isInputEnabled = !isInputEnabled
@@ -225,7 +231,6 @@ class OverlayService : Service() {
                 }
             }
 
-            // ปุ่มย่อ / ขยายหน้าต่าง
             btnCollapse.setOnClickListener {
                 val lp = layoutParams ?: return@setOnClickListener
                 isCollapsed = !isCollapsed
@@ -246,7 +251,6 @@ class OverlayService : Service() {
                 }
             }
 
-            // ปุ่มปิด Overlay ทันที
             btnClose.setOnClickListener {
                 stopSelf()
             }
