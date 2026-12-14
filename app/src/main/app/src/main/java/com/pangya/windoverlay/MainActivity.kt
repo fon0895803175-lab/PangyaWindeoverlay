@@ -1,5 +1,6 @@
 package com.pangya.windoverlay
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -8,9 +9,8 @@ import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,7 +34,7 @@ class MainActivity : AppCompatActivity() {
             layout.addView(btnStop)
             setContentView(layout)
         } catch (e: Exception) {
-            Toast.makeText(this, "เปิดหน้าจอหลักไม่สำเร็จ: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "เปิดไม่ขึ้น: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -46,7 +46,12 @@ class MainActivity : AppCompatActivity() {
                     "กรุณาเปิดสิทธิ์ 'ปรากฏด้านบน' (Display over other apps)",
                     Toast.LENGTH_LONG
                 ).show()
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")
+                    )
+                )
                 return
             }
 
