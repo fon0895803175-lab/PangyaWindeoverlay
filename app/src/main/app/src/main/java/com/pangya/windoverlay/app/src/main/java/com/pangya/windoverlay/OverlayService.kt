@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Canvas
@@ -23,6 +24,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -66,7 +68,6 @@ class OverlayService : Service() {
             }
             rootLayout = container
 
-            // แถบด้านบน: ลาก / - / + / ไซซ์ / ย่อ / ปิด
             val topBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -95,7 +96,6 @@ class OverlayService : Service() {
             topBar.addView(btnCollapse)
             topBar.addView(btnClose)
 
-            // เนื้อหาโหมดหน้าต่างลอย
             val body = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -216,7 +216,6 @@ class OverlayService : Service() {
                 }
             }
 
-            // ลดขนาดทีละขั้น (-8dp)
             btnShrink.setOnClickListener {
                 customCompassDp = (customCompassDp - 8).coerceIn(64, 240)
                 applyCustomCompassDp(customCompassDp)
@@ -228,7 +227,6 @@ class OverlayService : Service() {
                 }
             }
 
-            // ขยายขนาดทีละขั้น (+8dp)
             btnGrow.setOnClickListener {
                 customCompassDp = (customCompassDp + 8).coerceIn(64, 240)
                 applyCustomCompassDp(customCompassDp)
@@ -240,7 +238,6 @@ class OverlayService : Service() {
                 }
             }
 
-            // สลับพรีเซ็ตขนาด (S -> M -> L -> วงลม)
             btnSize.setOnClickListener {
                 sizeIndex = (sizeIndex + 1) % sizeModes.size
                 val modeName = sizeModes[sizeIndex]
@@ -253,7 +250,6 @@ class OverlayService : Service() {
                 }
             }
 
-            // ย่อ / ขยายหน้าต่าง
             btnCollapse.setOnClickListener {
                 val lp = layoutParams ?: return@setOnClickListener
                 isCollapsed = !isCollapsed
@@ -265,7 +261,6 @@ class OverlayService : Service() {
                 }
             }
 
-            // ปิดหน้าต่างลอย
             btnClose.setOnClickListener {
                 stopSelf()
             }
@@ -322,7 +317,7 @@ class OverlayService : Service() {
     private fun setAngle(rawAngle: Double) {
         val normalized = ((rawAngle % 360.0) + 360.0) % 360.0
         currentAngle = normalized
-        angleText?.text = String.format("%.2f°", currentAngle)
+        angleText?.text = String.format(Locale.US, "%.2f°", currentAngle)
         compassView?.angleDeg = currentAngle
         compassView?.invalidate()
     }
@@ -438,7 +433,7 @@ class OverlayService : Service() {
         layoutParams = null
     }
 
-    private inner class CompassView(context: android.content.Context) : View(context) {
+    private inner class CompassView(context: Context) : View(context) {
         var angleDeg: Double = 0.0
         var onAngleChanged: ((Double) -> Unit)? = null
 
