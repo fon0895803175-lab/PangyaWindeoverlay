@@ -1,11 +1,3 @@
-      - name: Fix file paths
-        run: |
-          mkdir -p app/src/main/java/com/pangya/windoverlay
-          mkdir -p app/src/main/assets
-          find app -name "MainActivity.kt" -exec cp {} app/src/main/java/com/pangya/windoverlay/MainActivity.kt \;
-          find app -name "OverlayService.kt" -exec cp {} app/src/main/java/com/pangya/windoverlay/OverlayService.kt \;
-          find app -name "pangya_wind_calculator.html" -exec cp {} app/src/main/assets/pangya_wind_calculator.html \;
-
 name: Build Android APK
 
 on:
@@ -36,6 +28,14 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
+
+      - name: Fix file paths
+        run: |
+          mkdir -p app/src/main/java/com/pangya/windoverlay
+          mkdir -p app/src/main/assets
+          find app -name "MainActivity.kt" -exec cp {} app/src/main/java/com/pangya/windoverlay/MainActivity.kt \;
+          find app -name "OverlayService.kt" -exec cp {} app/src/main/java/com/pangya/windoverlay/OverlayService.kt \;
+          find app -name "pangya_wind_calculator.html" -exec cp {} app/src/main/assets/pangya_wind_calculator.html \;
 
       - name: Build Debug APK
         run: |
