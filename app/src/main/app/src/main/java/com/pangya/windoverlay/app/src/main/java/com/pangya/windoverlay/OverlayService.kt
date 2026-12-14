@@ -13,9 +13,10 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.WindowManager
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
+import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -27,7 +28,7 @@ class OverlayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     override fun onCreate() {
         super.onCreate()
         try {
@@ -41,8 +42,16 @@ class OverlayService : Service() {
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             windowManager = wm
 
+            val displayMetrics = resources.displayMetrics
+            val overlayHeight = (displayMetrics.heightPixels * 0.72f).toInt().coerceAtLeast(600)
+
             val wv = WebView(this).apply {
                 setBackgroundColor(Color.TRANSPARENT)
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                isFocusable = true
+                isFocusableInTouchMode = true
+                requestFocusFromTouch()
+
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 settings.allowFileAccess = true
@@ -50,26 +59,36 @@ class OverlayService : Service() {
                 settings.cacheMode = WebSettings.LOAD_DEFAULT
                 settings.useWideViewPort = true
                 settings.loadWithOverviewMode = true
+                settings.setSupportZoom(false)
+                settings.builtInZoomControls = false
 
+                webChromeClient = WebChromeClient()
                 webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView?, url: String?) {
                         super.onPageFinished(view, url)
                         try {
                             view?.evaluateJavascript(
-                                "try { if (typeof toggleOverlayMode === 'function' && typeof isOverlayMode !== 'undefined' && !isOverlayMode) { toggleOverlayMode(); } } catch (e) {}",
+                                """
+                                try {
+                                    if (typeof toggleOverlayMode === 'function') {
+                                        if (typeof isOverlayMode === 'undefined' || !isOverlayMode) {
+                                            toggleOverlayMode();
+                                        }
+                                    }
+                                } catch (e) {}
+                                """.trimIndent(),
                                 null
                             )
                         } catch (_: Throwable) {
                         }
                     }
+                }
 
-                    override fun onReceivedError(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                        error: WebResourceError?
-                    ) {
-                        super.onReceivedError(view, request, error)
+                setOnTouchListener { v, event ->
+                    if (event.action == MotionEvent.ACTION_DOWN) {
+                        v.requestFocus()
                     }
+                    false
                 }
 
                 loadUrl("file:///android_asset/pangya_wind_calculator.html")
@@ -85,14 +104,15 @@ class OverlayService : Service() {
 
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                overlayHeight,
                 layoutFlag,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = 120
+                y = 100
             }
 
             wm.addView(wv, params)
