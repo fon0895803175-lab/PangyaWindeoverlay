@@ -1,5 +1,6 @@
 package com.pangya.windoverlay
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,15 +14,20 @@ import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
-import android.widget.TextView
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 
 class OverlayService : Service() {
 
     private var windowManager: WindowManager? = null
-    private var overlayView: TextView? = null
+    private var webView: WebView? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate() {
         super.onCreate()
         try {
@@ -35,14 +41,40 @@ class OverlayService : Service() {
             val wm = getSystemService(WINDOW_SERVICE) as WindowManager
             windowManager = wm
 
-            val tv = TextView(this).apply {
-                text = "Overlay ลอยติดแล้ว! (แตะเพื่อปิด)"
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.argb(210, 220, 38, 38))
-                setPadding(36, 24, 36, 24)
-                setOnClickListener { stopSelf() }
+            val wv = WebView(this).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.allowFileAccess = true
+                settings.allowContentAccess = true
+                settings.cacheMode = WebSettings.LOAD_DEFAULT
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = true
+
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        try {
+                            view?.evaluateJavascript(
+                                "try { if (typeof toggleOverlayMode === 'function' && typeof isOverlayMode !== 'undefined' && !isOverlayMode) { toggleOverlayMode(); } } catch (e) {}",
+                                null
+                            )
+                        } catch (_: Throwable) {
+                        }
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView?,
+                        request: WebResourceRequest?,
+                        error: WebResourceError?
+                    ) {
+                        super.onReceivedError(view, request, error)
+                    }
+                }
+
+                loadUrl("file:///android_asset/pangya_wind_calculator.html")
             }
-            overlayView = tv
+            webView = wv
 
             val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -52,7 +84,7 @@ class OverlayService : Service() {
             }
 
             val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 layoutFlag,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -60,10 +92,10 @@ class OverlayService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                y = 140
+                y = 120
             }
 
-            wm.addView(tv, params)
+            wm.addView(wv, params)
         } catch (_: Throwable) {
             stopSelf()
         }
@@ -85,14 +117,14 @@ class OverlayService : Service() {
         val notification: Notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
                 .setContentTitle("PangYa Wind Overlay")
-                .setContentText("กำลังเปิดหน้าต่างวัดองศา")
+                .setContentText("วงกลมวัดองศา PangYa กำลังทำงาน")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build()
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
                 .setContentTitle("PangYa Wind Overlay")
-                .setContentText("กำลังเปิดหน้าต่างวัดองศา")
+                .setContentText("วงกลมวัดองศา PangYa กำลังทำงาน")
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
                 .build()
         }
@@ -111,12 +143,13 @@ class OverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         try {
-            val view = overlayView
-            if (view != null) {
-                windowManager?.removeView(view)
+            val wv = webView
+            if (wv != null) {
+                windowManager?.removeView(wv)
+                wv.destroy()
             }
         } catch (_: Throwable) {
         }
-        overlayView = null
+        webView = null
     }
 }
