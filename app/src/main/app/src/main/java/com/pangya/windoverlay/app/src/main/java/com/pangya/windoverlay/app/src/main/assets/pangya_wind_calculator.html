@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PangYa Wind Angle & HWI Calculator</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #131c31;
+      --panel-2: #192540;
+      --text: #e6eefc;
+      --muted: #93a4c3;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --border: rgba(255, 255, 255, 0.1);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: radial-gradient(circle at top, #172544, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 18px;
+      transition: background 0.2s ease;
+    }
+
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 18px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: 0.15s ease;
+      font-weight: 600;
+    }
+
+    .btn:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .btn.primary { background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: #7dd3fc; }
+    .btn.warn { background: rgba(245, 158, 11, 0.18); border-color: var(--warn); color: #fde68a; }
+    .btn.active { background: rgba(34, 197, 94, 0.2); border-color: var(--accent-2); color: #86efac; }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 960px) {
+      .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin: 0;
+      color: #bae6fd;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .compass-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    #compassCanvas {
+      width: 250px;
+      height: 250px;
+      border-radius: 50%;
+      background: #0d172a;
+      border: 2px solid rgba(56, 189, 248, 0.35);
+      touch-action: none;
+      cursor: crosshair;
+    }
+
+    .angle-readout {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .angle-big {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: var(--accent);
+      min-width: 92px;
+      text-align: center;
+    }
+
+    input[type="number"], input[type="text"], select {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 0.9rem;
+    }
+
+    input[type="number"] { width: 92px; }
+
+    .step-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+    }
+
+    .wind-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .result-box {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 12px;
+      padding: 12px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .result-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.92rem;
+    }
+
+    .result-val {
+      font-weight: 800;
+      color: #86efac;
+      font-size: 1.05rem;
+    }
+
+    .hwi-panel {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: grid;
+      gap: 8px;
+    }
+
+    /* Overlay HUD Mode */
+    body.overlay-mode {
+      background: transparent !important;
+      padding: 6px;
+      min-height: auto;
+    }
+
+    body.overlay-mode .container > :not(#overlayHudBar) {
+      display: none !important;
+    }
+
+    #overlayHudBar {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    body.overlay-mode #overlayHudBar {
+      display: flex;
+    }
+
+    .hud-controls {
+      background: rgba(11, 18, 32, 0.72);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 8px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #hudCircleCanvas {
+      background: transparent;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #hudMiniPill {
+      display: none;
+      background: rgba(11, 18, 32, 0.85);
+      color: #7dd3fc;
+      border: 1px solid var(--accent);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    body.overlay-minimized .hud-controls,
+    body.overlay-minimized #hudCircleCanvas {
+      display: none !important;
+    }
+
+    body.overlay-minimized #hudMiniPill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Image Protractor Modal */
+    #compareModal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.92);
+      z-index: 999;
+      padding: 14px;
+      overflow: auto;
+    }
+
+    #compareModal.open {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .modal-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 12px;
+    }
+
+    .stage-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 360px;
+      background: #050a14;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #imageStageCanvas {
+      max-width: 100%;
+      max-height: 75vh;
+      touch-action: none;
+      cursor: crosshair;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>⛳ PangYa Wind & HWI Calculator</h1>
+      <div class="header-actions">
+        <button class="btn primary" id="openImageBtn">📷 ทาบวัดจากภาพ</button>
+        <button class="btn warn" id="toggleOverlayBtn">📱 โหมดหน้าต่างลอย (Overlay)</button>
+      </div>
+    </div>
+
+    <!-- Floating Overlay HUD -->
+    <div id="overlayHudBar">
+      <button id="hudMiniPill" title="ขยายหน้าต่าง Overlay">🎯 เปิดวงกลมลม (<span id="miniAngleText">0.00°</span>)</button>
+
+      <div class="hud-controls">
+        <strong style="color:#38bdf8;" id="hudAngleLabel">0.00°</strong>
+        <span style="color:#86efac; font-size:0.85rem;" id="hudPbLabel">PB: 0.00m</span>
+        <button class="btn" onclick="adjustAngle(-1)">-1°</button>
+        <button class="btn" onclick="adjustAngle(-0.1)">-0.1°</button>
+        <button class="btn" onclick="adjustAngle(0.1)">+0.1°</button>
+        <button class="btn" onclick="adjustAngle(1)">+1°</button>
+        <button class="btn" onclick="changeHudRadius(-10)">วง -</button>
+        <button class="btn" onclick="changeHudRadius(10)">วง +</button>
+        <button class="btn" id="hudLockBtn" onclick="toggleHudLock()">🔓 ล็อกวง</button>
+        <button class="btn" onclick="toggleHudMinimize()">➖ ย่อ</button>
+        <button class="btn" onclick="toggleOverlayMode()">↩ ออก</button>
+      </div>
+
+      <canvas id="hudCircleCanvas" width="260" height="260"></canvas>
+    </div>
+
+    <!-- Main 3-Column Calculator -->
+    <div class="grid-3">
+      <!-- Column 1: Compass -->
+      <div class="card">
+        <h2 class="card-title">1. เข็มทิศทิศทางลม (360°)</h2>
+        <div class="compass-wrap">
+          <canvas id="compassCanvas" width="250" height="250"></canvas>
+          <div class="angle-readout">
+            <span class="angle-big" id="angleDisplay">0.00°</span>
+            <input type="number" id="angleInput" step="0.1" min="0" max="359.99" value="0" />
+            <button class="btn" onclick="flipAngle180()">⇄ กลับ 180°</button>
+          </div>
+          <div class="step-row">
+            <button class="btn" onclick="adjustAngle(-1)">-1°</button>
+            <button class="btn" onclick="adjustAngle(-0.5)">-0.5°</button>
+            <button class="btn" onclick="adjustAngle(-0.1)">-0.1°</button>
+            <button class="btn" onclick="adjustAngle(0.1)">+0.1°</button>
+            <button class="btn" onclick="adjustAngle(0.5)">+0.5°</button>
+            <button class="btn" onclick="adjustAngle(1)">+1°</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Column 2: Wind & Club -->
+      <div class="card">
+        <h2 class="card-title">2. ความแรงลม & ข้อมูลช็อต</h2>
+        <div class="field-row">
+          <label>
+            ความแรงลม (m/s)
+            <input type="number" id="windSpeedInput" step="0.1" min="0" max="30" value="5.0" />
+          </label>
+          <label>
+            ไม้ / ท่าตี
+            <select id="clubSelect">
+              <option value="230|1.00">1W (230y)</option>
+              <option value="242|1.12">1W Tomahawk</option>
+              <option value="236|1.06">1W Cobra</option>
+              <option value="246|1.16">1W Spike</option>
+              <option value="210|0.92">2W (210y)</option>
+              <option value="190|0.85">3W (190y)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="wind-grid" id="windQuickButtons"></div>
+
+        <div class="field-row">
+          <label>
+            ระยะธง (yards)
+            <input type="number" id="distInput" step="1" min="1" max="400" value="200" />
+          </label>
+          <label>
+            ความสูงเนิน (+/- m)
+            <input type="number" id="elevInput" step="0.1" min="-50" max="50" value="0" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Column 3: HWI & Result -->
+      <div class="card">
+        <h2 class="card-title">3. ค่า HWI ประจำตัว & ผลคำนวณ</h2>
+
+        <div class="hwi-panel">
+          <div style="font-size:0.82rem; color:#fde68a; font-weight:700;">⚙️ ตั้งค่า HWI / 1 PBI (บันทึกอัตโนมัติ)</div>
+          <div class="field-row">
+            <label>
+              ค่า HWI มาตรฐาน (m)
+              <input type="number" id="hwiInput" step="0.01" value="3.24" />
+            </label>
+            <label>
+              1 PBI (yards)
+              <input type="number" id="pbiInput" step="0.01" value="3.20" />
+            </label>
+          </div>
+        </div>
+
+        <div class="result-box">
+          <div class="result-line">
+            <span>ลมขวาง (Crosswind):</span>
+            <span class="result-val" id="crosswindOut">0.00 m</span>
+          </div>
+          <div class="result-line">
+            <span>ลมส่ง / ลมต้าน (Head/Tail):</span>
+            <span class="result-val" id="headtailOut">0.00 m</span>
+          </div>
+          <div class="result-line">
+            <span>ระยะเล็งเผื่อลม (PB):</span>
+            <span class="result-val" id="pbOut">0.00 y</span>
+          </div>
+          <div class="result-line">
+            <span>ปรับตามความสูงเนิน:</span>
+            <span class="result-val" id="elevOut">0.00 y</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image Protractor Modal -->
+  <div id="compareModal">
+    <div class="modal-top">
+      <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+        <strong>📷 ทาบวัดองศาจากภาพ</strong>
+        <input type="file" id="imageFileInput" accept="image/*" />
+        <button class="btn primary" onclick="autoDetectWindArrow()">🎯 ตรวจจับจุด 4 จุด & ลูกศร</button>
+        <label style="flex-direction:row; align-items:center; gap:6px; margin:0;">
+          ซูม: <input type="range" id="zoomSlider" min="1" max="8" step="0.2" value="1" />
+        </label>
+        <label style="flex-direction:row; align-items:center; gap:6px; margin:0;">
+          รัศมีวง: <input type="range" id="radiusSlider" min="25" max="180" step="1" value="75" />
+        </label>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <span style="color:#38bdf8; font-weight:800;" id="modalAngleText">0.00°</span>
+        <button class="btn" onclick="adjustAngle(-0.1)">-0.1°</button>
+        <button class="btn" onclick="adjustAngle(0.1)">+0.1°</button>
+        <button class="btn warn" onclick="closeCompareModal()">✕ ปิด</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <canvas id="imageStageCanvas" width="800" height="520"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "pangya_wind_calc_state_v1";
+
+    const state = {
+      angle: 0,
+      windSpeed: 5.0,
+      club: "230|1.00",
+      dist: 200,
+      elev: 0,
+      hwi: 3.24,
+      pbi: 3.20,
+      hudRadius: 85,
+      hudLocked: false,
+      overlayMode: false,
+      overlayMinimized: false,
+      imgRadius: 75,
+      imgZoom: 1,
+      imgCenterX: 400,
+      imgCenterY: 260
+    };
+
+    let loadedImage = null;
+    let draggingCompass = false;
+    let draggingHud = false;
+    let draggingImgAngle = false;
+    let draggingImgCenter = false;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) Object.assign(state, JSON.parse(raw));
+      } catch (e) {}
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function normalizeAngle(deg) {
+      let a = deg % 360;
+      if (a < 0) a += 360;
+      return Number(a.toFixed(2));
+    }
+
+    function setAngle(deg) {
+      state.angle = normalizeAngle(deg);
+      saveState();
+      syncUI();
+    }
+
+    function adjustAngle(delta) {
+      setAngle(state.angle + delta);
+    }
+
+    function flipAngle180() {
+      setAngle(state.angle + 180);
+    }
+
+    function calculateShot() {
+      const rad = (state.angle * Math.PI) / 180;
+      const crosswind = Math.sin(rad) * state.windSpeed;
+      const headtail = Math.cos(rad) * state.windSpeed;
+
+      const [, multStr] = state.club.split("|");
+      const clubMult = parseFloat(multStr) || 1;
+      const hwiFactor = state.hwi > 0 ? state.hwi / 3.24 : 1;
+      const pb = (Math.abs(crosswind) * clubMult * hwiFactor) / (state.pbi > 0 ? state.pbi / 3.2 : 1);
+      const elevAdj = state.elev * 0.25;
+
+      document.getElementById("crosswindOut").textContent = `${crosswind.toFixed(2)} m ${crosswind >= 0 ? "(ขวา)" : "(ซ้าย)"}`;
+      document.getElementById("headtailOut").textContent = `${headtail.toFixed(2)} m ${headtail >= 0 ? "(ลมส่ง)" : "(ลมต้าน)"}`;
+      document.getElementById("pbOut").textContent = `${pb.toFixed(2)} y`;
+      document.getElementById("elevOut").textContent = `${elevAdj >= 0 ? "+" : ""}${elevAdj.toFixed(2)} y`;
+      document.getElementById("hudPbLabel").textContent = `PB: ${pb.toFixed(2)}y`;
+    }
+
+    function drawCompass() {
+      const canvas = document.getElementById("compassCanvas");
+      const ctx = canvas.getContext("2d");
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      const r = cx - 16;
+
+      ctx.clearRect(0, 0, canvas
