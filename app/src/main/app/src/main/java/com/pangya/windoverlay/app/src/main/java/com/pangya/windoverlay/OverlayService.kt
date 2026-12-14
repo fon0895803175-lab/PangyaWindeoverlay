@@ -6,7 +6,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
@@ -17,7 +16,6 @@ import android.view.WindowManager
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.core.app.NotificationCompat
 
 class OverlayService : Service() {
 
@@ -31,7 +29,7 @@ class OverlayService : Service() {
         super.onCreate()
         startForegroundNotification()
 
-        if (!Settings.canDrawOverlays(this)) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             stopSelf()
             return
         }
@@ -77,7 +75,7 @@ class OverlayService : Service() {
             }
 
             windowManager.addView(webView, params)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             stopSelf()
         }
     }
@@ -93,21 +91,22 @@ class OverlayService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
 
-        val notification: Notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("PangYa Wind Overlay กำลังทำงาน")
-            .setContentText("วงกลมวัดองศาลอยทับหน้าจอพร้อมใช้งาน")
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .build()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                101,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
+        val notification: Notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, channelId)
+                .setContentTitle("PangYa Wind Overlay กำลังทำงาน")
+                .setContentText("วงกลมวัดองศาลอยทับหน้าจอพร้อมใช้งาน")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .build()
         } else {
-            startForeground(101, notification)
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+                .setContentTitle("PangYa Wind Overlay กำลังทำงาน")
+                .setContentText("วงกลมวัดองศาลอยทับหน้าจอพร้อมใช้งาน")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .build()
         }
+
+        startForeground(101, notification)
     }
 
     override fun onDestroy() {
