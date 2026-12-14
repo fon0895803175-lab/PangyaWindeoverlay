@@ -39,9 +39,9 @@ class OverlayService : Service() {
     private var currentAngle: Double = 0.0
     private var isCollapsed = false
 
-    // 0 = S (กะทัดรัด), 1 = M (กลาง), 2 = L (ใหญ่), 3 = ทาบวงลม (พอดีวงกลมลูกศรสีฟ้า)
     private val sizeModes = listOf("S", "M", "L", "วงลม")
     private var sizeIndex = 0
+    private var customCompassDp = 104
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -61,35 +61,36 @@ class OverlayService : Service() {
 
             val container = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = GradientDrawable().apply {
-                    setColor(Color.argb(215, 15, 23, 42))
-                    cornerRadius = dp(10).toFloat()
-                    setStroke(dp(1), Color.argb(150, 56, 189, 248))
-                }
-                setPadding(dp(6), dp(4), dp(6), dp(6))
+                setBackgroundColor(Color.TRANSPARENT)
+                setPadding(dp(4), dp(2), dp(4), dp(4))
             }
             rootLayout = container
 
-            // แถบด้านบน: ลาก / ไซซ์ (S/M/L/วงลม) / ย่อ / ปิด
+            // แถบด้านบน: ลาก / - / + / ไซซ์ / ย่อ / ปิด
             val topBar = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(2), dp(2), dp(2), dp(4))
+                setPadding(dp(2), dp(2), dp(2), dp(3))
             }
 
             val dragHandle = TextView(this).apply {
                 text = "⠿ ลาก"
                 setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-                setPadding(dp(2), dp(2), dp(4), dp(2))
+                setShadowLayer(4f, 0f, 0f, Color.BLACK)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                setPadding(dp(2), dp(2), dp(3), dp(2))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
 
-            val btnSize = createMiniButton("ไซซ์: S", Color.rgb(14, 116, 144))
-            val btnCollapse = createMiniButton("ย่อ", Color.rgb(37, 99, 235))
-            val btnClose = createMiniButton("✕", Color.rgb(220, 38, 38))
+            val btnShrink = createMiniButton("-", Color.argb(200, 51, 65, 85))
+            val btnGrow = createMiniButton("+", Color.argb(200, 51, 65, 85))
+            val btnSize = createMiniButton("ไซซ์: S", Color.argb(200, 14, 116, 144))
+            val btnCollapse = createMiniButton("ย่อ", Color.argb(200, 37, 99, 235))
+            val btnClose = createMiniButton("✕", Color.argb(200, 220, 38, 38))
 
             topBar.addView(dragHandle)
+            topBar.addView(btnShrink)
+            topBar.addView(btnGrow)
             topBar.addView(btnSize)
             topBar.addView(btnCollapse)
             topBar.addView(btnClose)
@@ -98,10 +99,12 @@ class OverlayService : Service() {
             val body = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
+                setBackgroundColor(Color.TRANSPARENT)
             }
             bodyLayout = body
 
             val compass = CompassView(this).apply {
+                setBackgroundColor(Color.TRANSPARENT)
                 onAngleChanged = { deg ->
                     setAngle(deg)
                 }
@@ -110,13 +113,14 @@ class OverlayService : Service() {
 
             val tvAngle = TextView(this).apply {
                 text = "0.00°"
-                setTextColor(Color.rgb(56, 189, 248))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                setPadding(0, dp(1), 0, dp(2))
+                setTextColor(Color.rgb(125, 211, 252))
+                setShadowLayer(4f, 0f, 0f, Color.BLACK)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                setPadding(0, dp(2), 0, dp(3))
             }
             angleText = tvAngle
 
-            val btnFlip180 = createStepButton("⇄ 180°", Color.rgb(30, 41, 59)).apply {
+            val btnFlip180 = createStepButton("⇄ 180°", Color.argb(190, 30, 41, 59)).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     dp(24)
@@ -132,7 +136,7 @@ class OverlayService : Service() {
             }
             listOf(-1.0, -0.5, -0.1, 0.1).forEach { step ->
                 val label = if (step > 0) "+$step°" else "$step°"
-                row1.addView(createStepButton(label, Color.rgb(30, 41, 59)).apply {
+                row1.addView(createStepButton(label, Color.argb(190, 30, 41, 59)).apply {
                     setOnClickListener { setAngle(currentAngle + step) }
                 })
             }
@@ -143,7 +147,7 @@ class OverlayService : Service() {
                 setPadding(0, dp(3), 0, 0)
             }
             listOf(0.5, 1.0).forEach { step ->
-                row2.addView(createStepButton("+$step°", Color.rgb(30, 41, 59)).apply {
+                row2.addView(createStepButton("+$step°", Color.argb(190, 30, 41, 59)).apply {
                     setOnClickListener { setAngle(currentAngle + step) }
                 })
             }
@@ -182,7 +186,6 @@ class OverlayService : Service() {
             applySizeMode(sizeIndex, updatePositionForWindCircle = false)
             btnSize.text = "ไซซ์: ${sizeModes[sizeIndex]}"
 
-            // ลากย้ายหน้าต่าง
             var initialX = 0
             var initialY = 0
             var initialTouchX = 0f
@@ -213,7 +216,31 @@ class OverlayService : Service() {
                 }
             }
 
-            // สลับความละเอียด/ขนาดหลายรูปแบบ (S -> M -> L -> วงลม)
+            // ลดขนาดทีละขั้น (-8dp)
+            btnShrink.setOnClickListener {
+                customCompassDp = (customCompassDp - 8).coerceIn(64, 240)
+                applyCustomCompassDp(customCompassDp)
+                btnSize.text = "ไซซ์: ${customCompassDp}dp"
+                val lp = layoutParams ?: return@setOnClickListener
+                try {
+                    windowManager?.updateViewLayout(container, lp)
+                } catch (_: Throwable) {
+                }
+            }
+
+            // ขยายขนาดทีละขั้น (+8dp)
+            btnGrow.setOnClickListener {
+                customCompassDp = (customCompassDp + 8).coerceIn(64, 240)
+                applyCustomCompassDp(customCompassDp)
+                btnSize.text = "ไซซ์: ${customCompassDp}dp"
+                val lp = layoutParams ?: return@setOnClickListener
+                try {
+                    windowManager?.updateViewLayout(container, lp)
+                } catch (_: Throwable) {
+                }
+            }
+
+            // สลับพรีเซ็ตขนาด (S -> M -> L -> วงลม)
             btnSize.setOnClickListener {
                 sizeIndex = (sizeIndex + 1) % sizeModes.size
                 val modeName = sizeModes[sizeIndex]
@@ -253,38 +280,42 @@ class OverlayService : Service() {
         val dm = resources.displayMetrics
         val shortSidePx = minOf(dm.widthPixels, dm.heightPixels)
 
-        // ขนาดวงกลมตามโหมดความละเอียด:
-        // S = กะทัดรัด, M = กลาง, L = ใหญ่, วงลม = อิงสัดส่วนวงกลมลูกศรสีฟ้า (~34% ของความสูงจอแนวนอน)
-        val compassPx = when (sizeModes[index]) {
-            "S" -> dp(92)
-            "M" -> dp(124)
-            "L" -> dp(164)
-            "วงลม" -> (shortSidePx * 0.34f).toInt().coerceIn(dp(100), dp(170))
-            else -> dp(104)
+        val targetDp = when (sizeModes[index]) {
+            "S" -> 92
+            "M" -> 124
+            "L" -> 164
+            "วงลม" -> {
+                val pxFromScreen = (shortSidePx * 0.31f).toInt()
+                (pxFromScreen / dm.density).toInt().coerceIn(84, 156)
+            }
+            else -> 104
         }
 
+        customCompassDp = targetDp
+        applyCustomCompassDp(customCompassDp)
+
+        if (updatePositionForWindCircle) {
+            layoutParams?.let { lp ->
+                lp.gravity = Gravity.TOP or Gravity.END
+                lp.x = dp(10)
+                lp.y = (shortSidePx * 0.44f).toInt().coerceAtLeast(dp(56))
+            }
+        }
+    }
+
+    private fun applyCustomCompassDp(sizeDp: Int) {
+        val compassPx = dp(sizeDp)
         compassView?.layoutParams = LinearLayout.LayoutParams(compassPx, compassPx).apply {
             topMargin = dp(1)
             bottomMargin = dp(2)
         }
 
-        val textSp = when (sizeModes[index]) {
-            "S" -> 12f
-            "M" -> 14f
-            "L" -> 17f
-            "วงลม" -> 13.5f
-            else -> 13f
+        val textSp = when {
+            sizeDp <= 88 -> 12f
+            sizeDp <= 130 -> 13.5f
+            else -> 16.5f
         }
         angleText?.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
-
-        if (updatePositionForWindCircle) {
-            layoutParams?.let { lp ->
-                lp.gravity = Gravity.TOP or Gravity.END
-                lp.x = dp(12)
-                lp.y = (shortSidePx * 0.42f).toInt().coerceAtLeast(dp(60))
-            }
-        }
-
         compassView?.requestLayout()
     }
 
@@ -314,7 +345,7 @@ class OverlayService : Service() {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                marginStart = dp(3)
+                marginStart = dp(2)
             }
         }
     }
@@ -322,14 +353,15 @@ class OverlayService : Service() {
     private fun createStepButton(label: String, bgColor: Int): Button {
         return Button(this).apply {
             text = label
+            maxLines = 1
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
             background = GradientDrawable().apply {
                 setColor(bgColor)
                 cornerRadius = dp(5).toFloat()
-                setStroke(dp(1), Color.argb(90, 148, 163, 184))
+                setStroke(dp(1), Color.argb(130, 148, 163, 184))
             }
-            setPadding(dp(4), dp(1), dp(4), dp(1))
+            setPadding(dp(3), dp(1), dp(3), dp(1))
             minimumWidth = 0
             minWidth = 0
             minimumHeight = dp(24)
@@ -411,13 +443,14 @@ class OverlayService : Service() {
         var onAngleChanged: ((Double) -> Unit)? = null
 
         private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(210, 56, 189, 248)
+            color = Color.rgb(56, 189, 248)
             style = Paint.Style.STROKE
-            strokeWidth = 3f
+            strokeWidth = 3.5f
+            setShadowLayer(4f, 0f, 0f, Color.BLACK)
         }
 
         private val crossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(90, 148, 163, 184)
+            color = Color.argb(160, 226, 232, 240)
             style = Paint.Style.STROKE
             strokeWidth = 1.5f
         }
@@ -427,6 +460,7 @@ class OverlayService : Service() {
             style = Paint.Style.STROKE
             strokeWidth = 3.5f
             strokeCap = Paint.Cap.ROUND
+            setShadowLayer(4f, 0f, 0f, Color.BLACK)
         }
 
         private val tipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
