@@ -6,10 +6,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
 import android.webkit.WebSettings
@@ -29,42 +31,55 @@ class OverlayService : Service() {
         super.onCreate()
         startForegroundNotification()
 
-        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
 
-        webView = WebView(this).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-            webViewClient = object : WebViewClient() {
-                override fun onPageFinished(view: WebView?, url: String?) {
-                    super.onPageFinished(view, url)
-                    evaluateJavascript("if(typeof toggleOverlayMode === 'function' && !isOverlayMode) toggleOverlayMode();", null)
+        try {
+            windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+
+            webView = WebView(this).apply {
+                setBackgroundColor(Color.TRANSPARENT)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.allowFileAccess = true
+                settings.cacheMode = WebSettings.LOAD_DEFAULT
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        evaluateJavascript(
+                            "if(typeof toggleOverlayMode === 'function' && !isOverlayMode) toggleOverlayMode();",
+                            null
+                        )
+                    }
                 }
+                loadUrl("file:///android_asset/pangya_wind_calculator.html")
             }
-            loadUrl("file:///android_asset/pangya_wind_calculator.html")
-        }
 
-        val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
+            val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            }
 
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            layoutFlag,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = 120
-        }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                layoutFlag,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = 120
+            }
 
-        windowManager.addView(webView, params)
+            windowManager.addView(webView, params)
+        } catch (e: Exception) {
+            stopSelf()
+        }
     }
 
     private fun startForegroundNotification() {
@@ -84,14 +99,25 @@ class OverlayService : Service() {
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .build()
 
-        startForeground(101, notification)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(
+                101,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(101, notification)
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        if (::webView.isInitialized) {
-            windowManager.removeView(webView)
-            webView.destroy()
+        try {
+            if (::webView.isInitialized) {
+                windowManager.removeView(webView)
+                webView.destroy()
+            }
+        } catch (_: Exception) {
         }
     }
 }
