@@ -14,57 +14,59 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 80, 48, 48)
-        }
-
-        val btnStart = Button(this).apply {
-            text = "เปิดวงกลมวัดองศาลอยทับหน้าจอ (Start Overlay)"
-            setOnClickListener { checkOverlayPermissionAndStart() }
-        }
-
-        val btnStop = Button(this).apply {
-            text = "ปิดหน้าต่างลอย (Stop Overlay)"
-            setOnClickListener {
-                try {
-                    stopService(Intent(this@MainActivity, OverlayService::class.java))
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, "ปิดไม่สำเร็จ: ${e.message}", Toast.LENGTH_SHORT).show()
-                }
+        try {
+            val layout = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(48, 80, 48, 48)
             }
-        }
 
-        layout.addView(btnStart)
-        layout.addView(btnStop)
-        setContentView(layout)
+            val btnStart = Button(this).apply {
+                text = "เปิดวงกลมวัดองศาลอยทับหน้าจอ (Start Overlay)"
+                setOnClickListener { handleStartOverlay() }
+            }
+
+            val btnStop = Button(this).apply {
+                text = "ปิดหน้าต่างลอย (Stop Overlay)"
+                setOnClickListener { handleStopOverlay() }
+            }
+
+            layout.addView(btnStart)
+            layout.addView(btnStop)
+            setContentView(layout)
+        } catch (e: Exception) {
+            Toast.makeText(this, "เปิดหน้าจอหลักไม่สำเร็จ: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
-    private fun checkOverlayPermissionAndStart() {
+    private fun handleStartOverlay() {
         try {
-            if (!Settings.canDrawOverlays(this)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
                 Toast.makeText(
                     this,
                     "กรุณาเปิดสิทธิ์ 'ปรากฏด้านบน' (Display over other apps)",
                     Toast.LENGTH_LONG
                 ).show()
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-                startActivity(intent)
-            } else {
-                val serviceIntent = Intent(this, OverlayService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(serviceIntent)
-                } else {
-                    startService(serviceIntent)
-                }
-                moveTaskToBack(true)
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
+                return
             }
+
+            val serviceIntent = Intent(this, OverlayService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+            moveTaskToBack(true)
         } catch (e: Exception) {
-            Toast.makeText(this, "เกิดข้อผิดพลาด: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "เปิด Overlay ไม่สำเร็จ: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun handleStopOverlay() {
+        try {
+            stopService(Intent(this, OverlayService::class.java))
+        } catch (e: Exception) {
+            Toast.makeText(this, "ปิด Overlay ไม่สำเร็จ: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 }
